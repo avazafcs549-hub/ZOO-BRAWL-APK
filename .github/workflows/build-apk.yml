@@ -1,0 +1,43 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Assemble Android APK
+        working-directory: android-apk
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK output
+        working-directory: android-apk
+        run: |
+          mkdir -p dist-apk
+          cp app/build/outputs/apk/debug/app-debug.apk "dist-apk/动物园大乱斗-手机横屏联机版.apk"
+          ls -lh dist-apk/
+
+      - name: Upload Ready-to-Install APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 动物园大乱斗-手机横屏联机版-APK
+          path: android-apk/dist-apk/*.apk
+          retention-days: 30
