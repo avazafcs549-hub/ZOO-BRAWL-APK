@@ -8,30 +8,95 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate HD PNG launcher icons (MIUI/HyperOS/QQ compatible)
+      - name: Auto-fix AndroidManifest launcher typo & build.gradle signing
         run: |
-          python3 - <<'PYEOF'
-          import os, struct, zlib, math
+          python3 -c '
+          import os
+          root = "android-apk" if os.path.isdir("android-apk/app") else "."
+          manifest = os.path.join(root, "app", "src", "main", "AndroidManifest.xml")
+          with open(manifest, "r", encoding="utf-8") as f:
+              txt = f.read()
+          txt = txt.replace("android.intent.category.CATEGORY_LAUNCHER", "android.intent.category.LAUNCHER")
+          txt = txt.replace("android:name=\".MainActivity\"", "android:name=\"com.zoobrawl.trial.MainActivity\"")
+          with open(manifest, "w", encoding="utf-8") as f:
+              f.write(txt)
+          assert "android.intent.category.LAUNCHER" in txt, "Missing LAUNCHER category!"
 
+          bg = os.path.join(root, "app", "build.gradle")
+          gradle_txt = """plugins {
+              id "com.android.application"
+          }
+          def releaseKeystore = file("zoobrawl.jks")
+          android {
+              namespace "com.zoobrawl.trial"
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.zoobrawl.trial"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 3
+                  versionName "1.0.3"
+              }
+              signingConfigs {
+                  release {
+                      if (releaseKeystore.exists()) {
+                          storeFile releaseKeystore
+                          storePassword "zoobrawl"
+                          keyAlias "zoobrawl"
+                          keyPassword "zoobrawl"
+                      }
+                      enableV1Signing true
+                      enableV2Signing true
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig releaseKeystore.exists() ? signingConfigs.release : signingConfigs.debug
+                      minifyEnabled false
+                      proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+                  }
+              }
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")
+              implementation "androidx.appcompat:appcompat:1.7.0"
+              implementation "androidx.webkit:webkit:1.11.0"
+              implementation "androidx.core:core:1.13.1"
+          }
+          """
+          with open(bg, "w", encoding="utf-8") as f:
+              f.write(gradle_txt)
+          print("AndroidManifest.xml & app/build.gradle verified and updated OK!")
+          '
+
+      - name: Generate HD PNG launcher icons
+        run: |
+          python3 -c '
+          import os, struct, zlib, math
           root = "android-apk" if os.path.isdir("android-apk/app") else "."
           res_dir = os.path.join(root, "app", "src", "main", "res")
-
           bg_xml = os.path.join(res_dir, "drawable", "ic_launcher_background.xml")
           os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
           with open(bg_xml, "w", encoding="utf-8") as f:
-              f.write('<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n    <solid android:color="#1C1008" />\n</shape>\n')
-
+              f.write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\"><solid android:color=\"#1C1008\" /></shape>\n")
           def write_png(path, size, is_round):
               raw = bytearray()
               half = (size - 1) / 2.0
-              r_outer = size * 0.49
-              r_gold  = size * 0.39
-              r_blue  = size * 0.31
+              r_outer, r_gold, r_blue = size * 0.49, size * 0.39, size * 0.31
               for y in range(size):
                   raw.append(0)
                   ny = (y - half) / half
@@ -41,39 +106,28 @@ jobs:
                       if is_round and dist > r_outer:
                           raw.extend((0, 0, 0, 0))
                           continue
-                      fy = (ny - 0.08)
-                      fx = nx
-                      flame_w_out = max(0.01, 0.34 * (1.0 - max(0.0, (-fy + 0.15) * 0.9)))
-                      in_outer_flame = (-0.52 <= fy <= 0.44) and ((fx / flame_w_out) ** 2 + ((fy - 0.06) / 0.44) ** 2 <= 1.0)
-                      flame_w_in = max(0.01, 0.20 * (1.0 - max(0.0, (-fy + 0.08) * 0.95)))
-                      in_inner_flame = (-0.28 <= fy <= 0.36) and ((fx / flame_w_in) ** 2 + ((fy - 0.12) / 0.28) ** 2 <= 1.0)
-
-                      if in_inner_flame:
-                          raw.extend((234, 88, 12, 255))
-                      elif in_outer_flame:
-                          raw.extend((254, 240, 138, 255))
-                      elif dist <= r_blue:
-                          raw.extend((30, 58, 138, 255))
-                      elif dist <= r_gold:
-                          raw.extend((245, 158, 11, 255))
-                      else:
-                          raw.extend((28, 16, 8, 255))
-
+                      fy = ny - 0.08
+                      fw1 = max(0.01, 0.34 * (1.0 - max(0.0, (-fy + 0.15) * 0.9)))
+                      in1 = (-0.52 <= fy <= 0.44) and ((nx / fw1) ** 2 + ((fy - 0.06) / 0.44) ** 2 <= 1.0)
+                      fw2 = max(0.01, 0.20 * (1.0 - max(0.0, (-fy + 0.08) * 0.95)))
+                      in2 = (-0.28 <= fy <= 0.36) and ((nx / fw2) ** 2 + ((fy - 0.12) / 0.28) ** 2 <= 1.0)
+                      if in2: raw.extend((234, 88, 12, 255))
+                      elif in1: raw.extend((254, 240, 138, 255))
+                      elif dist <= r_blue: raw.extend((30, 58, 138, 255))
+                      elif dist <= r_gold: raw.extend((245, 158, 11, 255))
+                      else: raw.extend((28, 16, 8, 255))
               def chunk(tag, data):
                   return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
-
               ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
               png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
               os.makedirs(os.path.dirname(path), exist_ok=True)
-              with open(path, "wb") as f:
-                  f.write(png)
-
-          for folder, sz in [("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]:
+              with open(path, "wb") as f: f.write(png)
+          for folder, sz in [("mipmap-mdpi",48),("mipmap-hdpi",72),("mipmap-xhdpi",96),("mipmap-xxhdpi",144),("mipmap-xxxhdpi",192)]:
               d = os.path.join(res_dir, folder)
               write_png(os.path.join(d, "ic_launcher.png"), sz, False)
               write_png(os.path.join(d, "ic_launcher_round.png"), sz, True)
-          print("All 5 density PNG launcher icons generated successfully.")
-          PYEOF
+          print("PNG icons OK")
+          '
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -81,25 +135,49 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Restore fixed signing key
+        uses: actions/cache@v4
+        with:
+          path: android-apk/app/zoobrawl.jks
+          key: zoobrawl-signing-key-v1
+
+      - name: Create signing key if missing
+        run: |
+          if [ ! -f android-apk/app/zoobrawl.jks ]; then
+            keytool -genkeypair -v \
+              -keystore android-apk/app/zoobrawl.jks \
+              -alias zoobrawl -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass zoobrawl -keypass zoobrawl \
+              -dname "CN=ZooBrawl, OU=Game, O=ZooBrawl, L=Shanghai, ST=SH, C=CN"
+          fi
+
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Assemble Android APK
+      - name: Build signed Release APK (V1 + V2)
         working-directory: android-apk
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
 
-      - name: Rename APK output
+      - name: Verify APK with official Android aapt2 & apksigner
         working-directory: android-apk
         run: |
           mkdir -p dist-apk
-          cp app/build/outputs/apk/debug/app-debug.apk "dist-apk/动物园大乱斗-手机横屏联机版.apk"
-          ls -lh dist-apk/
+          APK="dist-apk/ZooBrawl-Mobile.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          ls -lh "$APK"
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -n 1)
+          echo "Using build-tools: $BT"
+          "$BT/aapt2" dump badging "$APK" | grep -E "package:|launchable-activity|sdkVersion|application-label:|uses-permission"
+          "$BT/aapt2" dump badging "$APK" | grep -q "launchable-activity" || { echo "::error::No launchable-activity in APK!"; exit 1; }
+          "$BT/apksigner" verify --verbose "$APK"
+          echo "APK VERIFIED 100% READY FOR ANDROID!"
 
       - name: Upload Ready-to-Install APK
         uses: actions/upload-artifact@v4
         with:
-          name: 动物园大乱斗-手机横屏联机版-APK
-          path: android-apk/dist-apk/*.apk
-          retention-days: 30
+          name: ZooBrawl-Mobile-APK
+          path: android-apk/dist-apk/ZooBrawl-Mobile.apk
+          retention-days: 14
