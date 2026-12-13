@@ -16709,6 +16709,67 @@ body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-chil
     font-size: 11px !important;
   }
 }
+
+/* 📱 手机端「轻点看牌大图预览浮层」（绝不误出牌，支持看清效果后点打出或直接上拖手牌打出） */
+.mobile-inspect-bar {
+  position: fixed;
+  top: clamp(8px, 2.2dvh, 18px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 940;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(36, 25, 16, 0.96), rgba(18, 12, 8, 0.97));
+  border: 2px solid #fbbf24;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.86), 0 0 22px rgba(251, 191, 36, 0.32);
+  max-width: min(92vw, 460px);
+  animation: fadeIn 0.14s ease;
+}
+
+.mobile-inspect-card-wrap {
+  flex: 0 0 auto;
+  zoom: 0.72;
+}
+
+@media (max-height: 460px) {
+  .mobile-inspect-card-wrap { zoom: 0.58; }
+}
+
+.mobile-inspect-side {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 126px;
+  max-width: 210px;
+}
+
+.mobile-inspect-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fef08a;
+  line-height: 1.25;
+}
+
+.mobile-inspect-hint {
+  font-size: 11px;
+  color: #d6cbb8;
+  line-height: 1.45;
+}
+
+.mobile-inspect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+body.hs-mobile-edition .hand-slot.mobile-inspected > .hs-card {
+  transform: translateY(-10px) rotate(0deg) scale(0.76) !important;
+  box-shadow: 0 0 0 3px #fef08a, 0 0 22px rgba(251, 191, 36, 0.85) !important;
+}
   </style>
 </head>
 <body class="hs-mobile-edition hs-ignore-portrait hs-apk-native">
@@ -37567,13 +37628,22 @@ window.HS = window.HS || {};
     }
 
     async onMouseUp(e) {
+      if (this._moveRafId) {
+        cancelAnimationFrame(this._moveRafId);
+        this._moveRafId = 0;
+        this._pendingMoveEvent = null;
+      }
       if (this.dragCandidate && !this.activeDrag) {
         this.dragCandidate = null;
         return;
       }
       if (!this.activeDrag) return;
       const drag = this.activeDrag;
-      this.suppressNextClickUntil = Date.now() + 280;
+      // 松手前立即按最终落点刷新一次位置预览，彻底根治快速甩牌/甩攻时因 rAF 未结算导致的判定丢失
+      if (drag.mode === 'cardGhost') {
+        this.updateMinionDragInsertPreview(e.clientX, e.clientY);
+      }
+      this.suppressNextClickUntil = Date.now() + 320;
 
       if (drag.mode === 'cardGhost') {
         const dropZone = drag.isOverPlayZone;
@@ -45116,16 +45186,102 @@ window.HS = window.HS || {};
     }
   };
 
-  // 6. 🖐️ 移动端单指触控拖拽引擎（Touch -> Mouse 桥接 + 拇指可视上偏 + 长按查看卡牌详情）
+  // 6. 🖐️ 移动端「轻点看效果 · 上拖出牌 · 拖拽攻击零冲突」触控引擎
   function initMobileTouchBridge() {
     var touchState = null;
+    var inspectedCardUid = null;
+    var suppressNativeMouseUntil = 0;
+    var allowProgrammaticCardClickUid = null;
 
-    function clearLongPress() {
-      if (touchState && touchState.longTimer) {
-        clearTimeout(touchState.longTimer);
-        touchState.longTimer = null;
+    function closeMobileInspect() {
+      inspectedCardUid = null;
+      var old = document.getElementById('mobile-card-inspect-bar');
+      if (old) old.remove();
+      document.querySelectorAll('.hand-slot.mobile-inspected').forEach(function (el) {
+        el.classList.remove('mobile-inspected');
+      });
+    }
+
+    function openMobileCardInspect(cardUid) {
+      if (!HS.BattleUI || !HS.BattleUI.engine) return;
+      var eng = HS.BattleUI.engine;
+      var p0 = eng.getPlayer(0);
+      if (!p0 || !Array.isArray(p0.hand)) return;
+      var card = p0.hand.find(function (c) { return c.uid === cardUid; });
+      if (!card) { closeMobileInspect(); return; }
+
+      if (inspectedCardUid === cardUid && document.getElementById('mobile-card-inspect-bar')) {
+        closeMobileInspect();
+        return;
+      }
+
+      closeMobileInspect();
+      inspectedCardUid = cardUid;
+      var slotEl = document.querySelector('#view-battle .hand-slot[data-card-uid="' + cardUid + '"]')
+        || (document.querySelector('#view-battle [data-card-uid="' + cardUid + '"]') && document.querySelector('#view-battle [data-card-uid="' + cardUid + '"]').closest('.hand-slot'));
+      if (slotEl) slotEl.classList.add('mobile-inspected');
+
+      var isMyTurn = eng.state && eng.state.activePlayer === 0 && !eng.isGameOver() && !eng.isMulliganPhase();
+      var playable = isMyTurn && eng.canPlayCard(0, cardUid);
+      var effCost = eng.getEffectiveCardCost(0, card);
+      var p0Sd = eng.getSpellDamageBonus(0);
+      var reasonText = !isMyTurn
+        ? '当前为对手回合，暂无法出牌。'
+        : (playable
+            ? '👆 按住手牌向上拖即可直接出牌，或点下方按钮打出。'
+            : (effCost > p0.mana ? ('法力值不足（需要 ' + effCost + ' 费，当前 ' + p0.mana + ' 费）。') : '当前无合法目标或我方随从栏已满。'));
+
+      var bar = document.createElement('div');
+      bar.id = 'mobile-card-inspect-bar';
+      bar.className = 'mobile-inspect-bar';
+      bar.innerHTML = ''
+        + '<div class="mobile-inspect-card-wrap">'
+        +   HS.renderCardHtml(card, { playable: playable, spellDamageBonus: p0Sd, effectiveCost: effCost })
+        + '</div>'
+        + '<div class="mobile-inspect-side">'
+        +   '<div class="mobile-inspect-title">' + HS.escapeHtml(card.name) + '（' + effCost + ' 费）</div>'
+        +   '<div class="mobile-inspect-hint">' + HS.escapeHtml(reasonText) + '</div>'
+        +   '<div class="mobile-inspect-actions">'
+        +     (playable ? '<button type="button" id="btn-mobile-play-inspected" class="btn btn-primary btn-xs">⚡ 确认打出</button>' : '')
+        +     '<button type="button" id="btn-mobile-close-inspect" class="btn btn-secondary btn-xs">✕ 收起</button>'
+        +   '</div>'
+        + '</div>';
+      document.body.appendChild(bar);
+
+      var closeBtn = bar.querySelector('#btn-mobile-close-inspect');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          closeMobileInspect();
+        });
+      }
+      var playBtn = bar.querySelector('#btn-mobile-play-inspected');
+      if (playBtn) {
+        playBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          closeMobileInspect();
+          var cardEl = document.querySelector('#view-battle .hand-slot [data-card-uid="' + cardUid + '"]')
+            || document.querySelector('#view-battle .hand-slot[data-card-uid="' + cardUid + '"] .hs-card');
+          if (cardEl) {
+            if (HS.BattleUI) HS.BattleUI.suppressNextClickUntil = 0;
+            allowProgrammaticCardClickUid = cardUid;
+            try { cardEl.click(); } finally { allowProgrammaticCardClickUid = null; }
+          }
+        });
       }
     }
+
+    // 每次战场重新渲染时自动同步清理已打出的卡牌预览
+    var origRenderWithInspect = HS.BattleUI.render.bind(HS.BattleUI);
+    HS.BattleUI.render = function () {
+      origRenderWithInspect();
+      if (inspectedCardUid && HS.BattleUI.engine) {
+        var p0 = HS.BattleUI.engine.getPlayer(0);
+        if (!p0 || !p0.hand || !p0.hand.some(function (c) { return c.uid === inspectedCardUid; })) {
+          closeMobileInspect();
+        }
+      }
+    };
 
     function fireMouse(target, type, x, y) {
       if (!target) return;
@@ -45139,32 +45295,83 @@ window.HS = window.HS || {};
           clientX: x,
           clientY: y
         });
+        ev.__fromMobileTouch = true;
         target.dispatchEvent(ev);
       } catch (_) {}
     }
 
-    function showMobileInspectTooltip(el) {
-      if (!HS.BattleUI || !HS.BattleUI.engine) return false;
-      var eng = HS.BattleUI.engine;
-      var cardSlot = el.closest('.hand-slot');
-      if (cardSlot) {
-        var uid = cardSlot.getAttribute('data-card-uid') || (cardSlot.querySelector('[data-card-uid]') && cardSlot.querySelector('[data-card-uid]').getAttribute('data-card-uid'));
-        var p0 = eng.getPlayer(0);
-        var card = p0 && p0.hand && p0.hand.find(function (c) { return c.uid === uid; });
-        if (card) {
-          HS.Tooltip.showCard(card, window.innerWidth * 0.5, 48, eng.getSpellDamageBonus(0));
-          return true;
+    // 阻止 Android WebView 在触控后补发的重复原生 mouse 事件造成双重触发或拖拽冲突
+    ['mousedown', 'mousemove', 'mouseup'].forEach(function (evName) {
+      window.addEventListener(evName, function (e) {
+        if (!e.__fromMobileTouch && Date.now() < suppressNativeMouseUntil) {
+          e.stopImmediatePropagation();
+        }
+      }, true);
+    });
+
+    // 捕获阶段拦截手牌单点 click：手机端「轻点手牌 = 放大看效果，绝不直接误打出」！
+    document.addEventListener('click', function (e) {
+      if (!HS.App || HS.App.currentView !== 'battle') return;
+      var target = e.target;
+      if (!target) return;
+
+      // 点在预览浮层内部不关闭
+      if (target.closest('#mobile-card-inspect-bar')) return;
+
+      var handCardEl = target.closest('#view-battle .hand-slot .hs-card');
+      if (handCardEl) {
+        if (HS.BattleUI && Date.now() < HS.BattleUI.suppressNextClickUntil) return;
+        var slot = handCardEl.closest('.hand-slot');
+        var uid = handCardEl.getAttribute('data-card-uid') || (slot && slot.getAttribute('data-card-uid'));
+        if (uid && allowProgrammaticCardClickUid === uid) {
+          return; // 来自预览框「⚡ 确认打出」按钮的明确出牌，放行！
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (HS.BattleUI) {
+          HS.BattleUI.placing = null;
+          HS.BattleUI.targeting = null;
+          HS.BattleUI.clearTargetingPreview();
+        }
+        if (uid) openMobileCardInspect(uid);
+        return;
+      }
+
+      // 点在手牌之外时收起卡牌预览浮层
+      if (inspectedCardUid) closeMobileInspect();
+
+      // 未处于瞄准状态时，轻点敌方随从或未就绪随从 -> 弹出随从详情浮层，方便看描述
+      if (HS.BattleUI && HS.BattleUI.engine && !HS.BattleUI.targeting && !HS.BattleUI.placing) {
+        var mEl = target.closest('#view-battle .board-minion');
+        if (mEl) {
+          var owner = Number(mEl.getAttribute('data-minion-owner'));
+          var mUid = mEl.getAttribute('data-minion-uid');
+          var minion = HS.BattleUI.engine.findMinionByUid(owner, mUid);
+          if (minion && (owner === 1 || !HS.BattleUI.engine.canMinionAttack(0, mUid))) {
+            HS.Tooltip.showMinion(minion, window.innerWidth * 0.5, 42);
+          }
+        } else {
+          HS.Tooltip.hide();
         }
       }
+    }, true);
+
+    function isValidTargetNowForElement(el) {
+      if (!HS.BattleUI || !HS.BattleUI.targeting) return false;
       var mEl = el.closest('.board-minion');
       if (mEl) {
-        var owner = Number(mEl.getAttribute('data-minion-owner'));
-        var mUid = mEl.getAttribute('data-minion-uid');
-        var minion = eng.findMinionByUid(owner, mUid);
-        if (minion) {
-          HS.Tooltip.showMinion(minion, window.innerWidth * 0.5, 48);
-          return true;
-        }
+        return HS.BattleUI.isTargetValid({
+          type: 'minion',
+          owner: Number(mEl.getAttribute('data-minion-owner')),
+          uid: mEl.getAttribute('data-minion-uid')
+        });
+      }
+      var hEl = el.closest('.hero-portrait');
+      if (hEl) {
+        return HS.BattleUI.isTargetValid({
+          type: 'hero',
+          owner: Number(hEl.getAttribute('data-hero-owner'))
+        });
       }
       return false;
     }
@@ -45177,7 +45384,9 @@ window.HS = window.HS || {};
       var hit = e.target;
       if (!hit) return;
 
-      // 点击历史战报外区域自动收起复盘浮层
+      if (!hit.closest('#mobile-card-inspect-bar') && !hit.closest('.hand-slot')) {
+        closeMobileInspect();
+      }
       if (!hit.closest('.history-tile') && !hit.closest('.history-review-popover')) {
         if (HS.BattleUI && typeof HS.BattleUI.hideHistoryPopover === 'function') {
           HS.BattleUI.hideHistoryPopover();
@@ -45185,36 +45394,44 @@ window.HS = window.HS || {};
       }
 
       // 弹窗内保持原生滚动与点击
-      if (hit.closest('.battle-gameover-overlay, .mulligan-overlay, .discover-modal-overlay, .log-drawer')) {
+      if (hit.closest('.battle-gameover-overlay, .mulligan-overlay, .discover-modal-overlay, .log-drawer, #mobile-card-inspect-bar')) {
         return;
       }
 
-      var draggableEl = hit.closest('.hand-slot .hs-card, .board-minion, .hero-portrait[data-hero-owner="0"], [data-hero-power-owner="0"]');
+      // 仅对「己方可拖拽元素」启动单指拖拽桥接（绝不劫持敌方随从/敌方英雄点选！）
+      var draggableEl = hit.closest('.hand-slot .hs-card, .board-minion[data-minion-owner="0"], .hero-portrait[data-hero-owner="0"], [data-hero-power-owner="0"]');
       if (!draggableEl) return;
 
+      // 若当前正处于法术/战吼/治疗瞄准，且按下的正好是合法友方目标，放行原生 click 结算目标，不启动拖拽冲突！
+      if (HS.BattleUI && HS.BattleUI.targeting && isValidTargetNowForElement(draggableEl)) {
+        return;
+      }
+
+      // 开始新一次拖拽前，自动清理任何残留的 placing/targeting，彻底杜绝「随从拖动攻击和出牌状态打架」！
+      var isHand = Boolean(draggableEl.closest('.hand-slot'));
+      if (HS.BattleUI && (HS.BattleUI.placing || HS.BattleUI.targeting)) {
+        HS.BattleUI.cancelActiveDrag();
+        HS.BattleUI.placing = null;
+        HS.BattleUI.targeting = null;
+        HS.BattleUI.clearTargetingPreview();
+        var arrowPath = document.getElementById('target-arrow-path');
+        if (arrowPath) arrowPath.setAttribute('d', '');
+      }
+
+      suppressNativeMouseUntil = Date.now() + 900;
       touchState = {
         id: t.identifier,
         el: draggableEl,
+        isHand: isHand,
         startX: t.clientX,
         startY: t.clientY,
         lastX: t.clientX,
         lastY: t.clientY,
-        moved: false,
-        longPressShown: false,
-        longTimer: null
+        moved: false
       };
 
-      // 触发与桌面端一致的 mousedown 拖拽候选监听
+      // 立即向 BattleUI 注入干净的 mousedown 拖拽候选
       fireMouse(draggableEl, 'mousedown', t.clientX, t.clientY);
-
-      // 长按 420ms 不移动 -> 弹出卡牌/随从详情（方便手机端随时看描述）
-      touchState.longTimer = setTimeout(function () {
-        if (!touchState || touchState.moved) return;
-        if (showMobileInspectTooltip(draggableEl)) {
-          touchState.longPressShown = true;
-          if (HS.BattleUI) HS.BattleUI.dragCandidate = null;
-        }
-      }, 420);
     }, { passive: true });
 
     document.addEventListener('touchmove', function (e) {
@@ -45225,20 +45442,21 @@ window.HS = window.HS || {};
       }
       if (!t) return;
 
+      suppressNativeMouseUntil = Date.now() + 900;
       var dist = Math.hypot(t.clientX - touchState.startX, t.clientY - touchState.startY);
-      if (dist >= 9) {
-        touchState.moved = true;
-        clearLongPress();
-        if (touchState.longPressShown) {
+      if (dist >= 12) {
+        if (!touchState.moved) {
+          touchState.moved = true;
+          closeMobileInspect();
           HS.Tooltip.hide();
-          touchState.longPressShown = false;
         }
       }
 
       if (touchState.moved) {
         e.preventDefault();
-        // 手指拖动时将有效落点轻微上移 26px，避免拇指遮挡箭头尖端与伤害预判气泡
-        var adjY = Math.max(12, t.clientY - 26);
+        // 指向箭头模式（随从攻击 / 英雄攻击 / 指向法术 / 指向技能）上移 24px 避免拇指遮挡目标；随从卡影直接贴手指
+        var isArrowDrag = !touchState.isHand || (HS.BattleUI && HS.BattleUI.activeDrag && HS.BattleUI.activeDrag.mode === 'arrow');
+        var adjY = isArrowDrag ? Math.max(12, t.clientY - 24) : t.clientY;
         touchState.lastX = t.clientX;
         touchState.lastY = adjY;
         fireMouse(window, 'mousemove', t.clientX, adjY);
@@ -45248,27 +45466,22 @@ window.HS = window.HS || {};
     var finishTouch = function (e) {
       if (!touchState) return;
       var st = touchState;
-      clearLongPress();
       touchState = null;
-
-      if (st.longPressShown) {
-        HS.Tooltip.hide();
-        if (e.cancelable) e.preventDefault();
-        return;
-      }
+      suppressNativeMouseUntil = Date.now() + 450;
 
       if (st.moved) {
         if (e.cancelable) e.preventDefault();
+        // 松手前先同步最后一次落点，再立即派发 mouseup 结算攻击或出牌，确保 100% 精准响应！
+        fireMouse(window, 'mousemove', st.lastX, st.lastY);
         fireMouse(window, 'mouseup', st.lastX, st.lastY);
       } else {
-        // 轻点未拖拽：清理 dragCandidate 并放行原生 click（保留两段式点选兼容）
+        // 未拖拽（纯轻点）：清理 dragCandidate，放行 click（手牌进看大图预览，随从进两段式选目标）
         fireMouse(window, 'mouseup', st.startX, st.startY);
       }
     };
 
     document.addEventListener('touchend', finishTouch, { passive: false });
     document.addEventListener('touchcancel', function () {
-      clearLongPress();
       touchState = null;
       if (HS.BattleUI && typeof HS.BattleUI.cancelActiveDrag === 'function') {
         HS.BattleUI.cancelActiveDrag();
