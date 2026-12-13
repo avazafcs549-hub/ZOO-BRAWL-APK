@@ -16063,16 +16063,23 @@ body.hs-mobile-edition .discover-pick-slot {
   }
 }
 
-/* 2) 底部英雄技能防遮挡机制：英雄凹龛层严格高于静置手牌扇面，且透明空白处穿透点击手牌，满 10 张手牌也绝不挡英雄技能！ */
+/* 2) 底部英雄区与手牌扇面零遮挡机制：
+   核心修复：.hand-slot 静止外框高 204px 且位于 z-index:32，会形成透明隐形墙罩住英雄技能、武器槽与表情按钮；
+   手机端让 .hs-player-hand-dock / .player-hand / .hand-slot 彻底 pointer-events:none 穿透，
+   仅实际可见的 .hs-card 接收触控，确保英雄技能、武器攻击、表情按钮 100% 精准点触！ */
 body.hs-mobile-edition .hs-board-bottom-rim {
   z-index: 38 !important;
   pointer-events: none !important;
 }
 
 body.hs-mobile-edition .hs-board-bottom-rim .hs-hero-bay,
+body.hs-mobile-edition .hs-board-bottom-rim .hero-portrait-wrap,
 body.hs-mobile-edition .hs-board-bottom-rim .hero-portrait,
 body.hs-mobile-edition .hs-board-bottom-rim .hero-power-btn,
 body.hs-mobile-edition .hs-board-bottom-rim .weapon-slot,
+body.hs-mobile-edition .hs-board-bottom-rim .emote-trigger-btn,
+body.hs-mobile-edition .hs-board-bottom-rim .emote-wheel,
+body.hs-mobile-edition .hs-board-bottom-rim .emote-wheel-btn,
 body.hs-mobile-edition .hs-board-bottom-rim .hs-player-mana-socket {
   pointer-events: auto !important;
 }
@@ -16081,9 +16088,50 @@ body.hs-mobile-edition .hs-board-bottom-rim .player-bay {
   transform: translateY(-34px) !important;
 }
 
-body.hs-mobile-edition .hs-board-bottom-rim .hero-power-btn {
+body.hs-mobile-edition .hs-board-bottom-rim .hero-power-btn,
+body.hs-mobile-edition .hs-board-bottom-rim .weapon-slot {
   position: relative;
   z-index: 42 !important;
+  touch-action: manipulation;
+}
+
+/* 手机端表情按钮扩大隐形触控热区并提升层级，绝不与护甲/血量徽章冲突 */
+body.hs-mobile-edition .hs-central-board-box .emote-trigger-btn {
+  top: -12px !important;
+  right: -12px !important;
+  width: 34px !important;
+  height: 34px !important;
+  font-size: 16px !important;
+  z-index: 55 !important;
+  touch-action: manipulation;
+}
+
+body.hs-mobile-edition .hs-central-board-box .emote-trigger-btn::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
+
+body.hs-mobile-edition .hs-central-board-box .emote-wheel {
+  z-index: 95 !important;
+  bottom: calc(100% + 10px) !important;
+}
+
+body.hs-mobile-edition .hs-central-board-box .emote-wheel-btn {
+  min-height: 36px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock,
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .player-hand,
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot {
+  pointer-events: none !important;
+}
+
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot > .hs-card {
+  pointer-events: auto !important;
 }
 
 body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock {
@@ -16094,12 +16142,12 @@ body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock {
 }
 
 body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot > .hs-card {
-  transform: translateY(calc(var(--fan-y, 0px) + 64px)) rotate(var(--fan-rot, 0deg)) scale(0.70) !important;
+  transform: translateY(calc(var(--fan-y, 0px) + 68px)) rotate(var(--fan-rot, 0deg)) scale(0.70) !important;
 }
 
 /* 触屏端禁用黏滞 :hover 弹起，避免轻点后卡牌卡在半空挡住英雄技能；仅选中态与拖拽态抬升 */
 body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot:hover > .hs-card {
-  transform: translateY(calc(var(--fan-y, 0px) + 64px)) rotate(var(--fan-rot, 0deg)) scale(0.70) !important;
+  transform: translateY(calc(var(--fan-y, 0px) + 68px)) rotate(var(--fan-rot, 0deg)) scale(0.70) !important;
 }
 
 body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot.slot-selected {
@@ -16455,7 +16503,17 @@ body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-chil
     height: 22px !important;
     font-size: 10px !important;
     right: -9px !important;
-    bottom: 26px !important;
+    bottom: 22px !important;
+    z-index: 18 !important;
+  }
+
+  body.hs-mobile-edition .hs-central-board-box .emote-trigger-btn {
+    top: -11px !important;
+    right: -10px !important;
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 14px !important;
+    z-index: 55 !important;
   }
 
   body.hs-mobile-edition .lethal-hint-pill {
@@ -16628,7 +16686,7 @@ body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-chil
 
   body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot > .hs-card,
   body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot:hover > .hs-card {
-    transform: translateY(calc(var(--fan-y, 0px) + 64px)) rotate(var(--fan-rot, 0deg)) scale(0.52) !important;
+    transform: translateY(calc(var(--fan-y, 0px) + 68px)) rotate(var(--fan-rot, 0deg)) scale(0.52) !important;
   }
 
   body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot.slot-selected > .hs-card {
@@ -45318,6 +45376,13 @@ window.HS = window.HS || {};
       // 点在预览浮层内部不关闭
       if (target.closest('#mobile-card-inspect-bar')) return;
 
+      // 兜底防护：若点到 .hand-slot 空白外框（非可见卡面），直接吞掉，杜绝误触发该槽位手牌点击弹出「法力值不足！」
+      if (target.classList && target.classList.contains('hand-slot')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+
       var handCardEl = target.closest('#view-battle .hand-slot .hs-card');
       if (handCardEl) {
         if (HS.BattleUI && Date.now() < HS.BattleUI.suppressNextClickUntil) return;
@@ -45393,13 +45458,13 @@ window.HS = window.HS || {};
         }
       }
 
-      // 弹窗内保持原生滚动与点击
-      if (hit.closest('.battle-gameover-overlay, .mulligan-overlay, .discover-modal-overlay, .log-drawer, #mobile-card-inspect-bar')) {
+      // 弹窗及表情按钮/轮盘内保持原生滚动与点击
+      if (hit.closest('.battle-gameover-overlay, .mulligan-overlay, .discover-modal-overlay, .log-drawer, #mobile-card-inspect-bar, #btn-emote-toggle, .emote-wheel')) {
         return;
       }
 
-      // 仅对「己方可拖拽元素」启动单指拖拽桥接（绝不劫持敌方随从/敌方英雄点选！）
-      var draggableEl = hit.closest('.hand-slot .hs-card, .board-minion[data-minion-owner="0"], .hero-portrait[data-hero-owner="0"], [data-hero-power-owner="0"]');
+      // 仅对「己方可拖拽元素」启动单指拖拽桥接（覆盖手牌、己方随从、己方英雄头像、己方已装备武器槽、指向性英雄技能）
+      var draggableEl = hit.closest('.hand-slot .hs-card, .board-minion[data-minion-owner="0"], .hero-portrait[data-hero-owner="0"], .weapon-slot.equipped[data-weapon-owner="0"], [data-hero-power-owner="0"]');
       if (!draggableEl) return;
 
       // 若当前正处于法术/战吼/治疗瞄准，且按下的正好是合法友方目标，放行原生 click 结算目标，不启动拖拽冲突！
@@ -45407,8 +45472,40 @@ window.HS = window.HS || {};
         return;
       }
 
-      // 开始新一次拖拽前，自动清理任何残留的 placing/targeting，彻底杜绝「随从拖动攻击和出牌状态打架」！
+      // 若再次轻点当前正在瞄准的同一施法/攻击来源，放行原生 click 取消瞄准，避免在 touchstart 提前清空导致反复重开
+      var curT = HS.BattleUI && HS.BattleUI.targeting;
+      var isSameTargetSource = Boolean(curT && (
+        (curT.kind === 'heroPower' && draggableEl.matches('[data-hero-power-owner="0"]'))
+        || (curT.kind === 'heroAttack' && draggableEl.matches('.hero-portrait[data-hero-owner="0"], .weapon-slot.equipped[data-weapon-owner="0"]'))
+        || (curT.kind === 'attack' && draggableEl.matches('.board-minion[data-minion-owner="0"]') && draggableEl.getAttribute('data-minion-uid') === curT.uid)
+      ));
+      if (isSameTargetSource) {
+        return;
+      }
+
+      // 仅当该元素当前确实可发起拖拽时才进入 touchState；非指向英雄技能、未持武器英雄头像（点按发表情）、不可攻击随从、不可出手牌全部放行原生 click，防手指轻微抖动吞点击！
+      var eng = HS.BattleUI && HS.BattleUI.engine;
+      var isMyTurn = Boolean(eng && eng.state && eng.state.activePlayer === 0 && !eng.isGameOver() && !eng.isMulliganPhase() && !HS.BattleUI.busyAnimating);
       var isHand = Boolean(draggableEl.closest('.hand-slot'));
+      var canStartDragNow = false;
+      if (isMyTurn) {
+        if (isHand) {
+          var cardUid = draggableEl.getAttribute('data-card-uid') || (draggableEl.closest('.hand-slot') && draggableEl.closest('.hand-slot').getAttribute('data-card-uid'));
+          canStartDragNow = Boolean(cardUid && eng.canPlayCard(0, cardUid));
+        } else if (draggableEl.matches('.board-minion[data-minion-owner="0"]')) {
+          var mUid = draggableEl.getAttribute('data-minion-uid');
+          canStartDragNow = Boolean(mUid && eng.canMinionAttack(0, mUid));
+        } else if (draggableEl.matches('.hero-portrait[data-hero-owner="0"], .weapon-slot.equipped[data-weapon-owner="0"]')) {
+          canStartDragNow = eng.canHeroAttack(0);
+        } else if (draggableEl.matches('[data-hero-power-owner="0"]')) {
+          canStartDragNow = eng.canUseHeroPower(0) && eng.getHeroPowerTargetMode(0) !== 'none';
+        }
+      }
+      if (!canStartDragNow) {
+        return;
+      }
+
+      // 开始新一次拖拽前，自动清理任何残留的 placing/targeting，彻底杜绝「随从拖动攻击和出牌状态打架」！
       if (HS.BattleUI && (HS.BattleUI.placing || HS.BattleUI.targeting)) {
         HS.BattleUI.cancelActiveDrag();
         HS.BattleUI.placing = null;
