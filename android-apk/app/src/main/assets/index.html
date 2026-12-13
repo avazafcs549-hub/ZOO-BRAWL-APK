@@ -15975,6 +15975,154 @@ body.hs-mobile-edition #view-battle.active {
   -webkit-user-select: none;
 }
 
+/* 允许所有局内弹窗（起手换牌 / 发现三选一 / 墓地 / 结算 / 战报）内顺畅单指上下滑动 */
+body.hs-mobile-edition .mulligan-overlay,
+body.hs-mobile-edition .mulligan-panel,
+body.hs-mobile-edition .discover-modal-overlay,
+body.hs-mobile-edition .battle-gameover-overlay,
+body.hs-mobile-edition .gameover-card,
+body.hs-mobile-edition .graveyard-modal-card,
+body.hs-mobile-edition .oldgod-picker-panel,
+body.hs-mobile-edition .log-drawer {
+  touch-action: pan-y !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ==================== 手机/模拟器全分辨率通用：起手选牌单行不溢出 + 10张满手牌绝不挡英雄技能 ==================== */
+/* 1) 起手选牌 & 发现三选一：强制单行排布 + 视口自适应缩放，确认按钮永远完整露在屏内 */
+body.hs-mobile-edition .mulligan-panel {
+  width: min(96vw, 920px) !important;
+  max-height: 94dvh !important;
+  overflow-y: auto !important;
+  padding: clamp(8px, 1.8dvh, 18px) clamp(10px, 2vw, 22px) !important;
+  gap: clamp(6px, 1.4dvh, 12px) !important;
+  justify-content: space-between;
+}
+
+body.hs-mobile-edition .mulligan-title-row {
+  margin-bottom: 4px !important;
+  gap: 6px !important;
+}
+
+body.hs-mobile-edition .mulligan-header h2 {
+  font-size: clamp(15px, 3dvh, 21px) !important;
+  margin: 0 0 2px !important;
+}
+
+body.hs-mobile-edition .mulligan-header p {
+  font-size: clamp(10px, 1.8dvh, 12px) !important;
+}
+
+body.hs-mobile-edition .mulligan-cards-row {
+  flex-wrap: nowrap !important;
+  justify-content: center !important;
+  gap: clamp(8px, 1.6vw, 18px) !important;
+  padding: 4px 2px !important;
+  margin: 0 !important;
+  width: 100%;
+}
+
+body.hs-mobile-edition .mulligan-card-slot {
+  flex: 0 0 auto;
+  zoom: 0.78;
+}
+
+body.hs-mobile-edition .mulligan-actions {
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  padding: 6px 0 2px;
+  gap: 10px;
+  z-index: 12;
+  background: linear-gradient(180deg, transparent, rgba(26, 17, 11, 0.96) 28%);
+}
+
+body.hs-mobile-edition .discover-options-row {
+  flex-wrap: nowrap !important;
+  justify-content: center !important;
+  gap: clamp(10px, 2vw, 24px) !important;
+}
+
+body.hs-mobile-edition .discover-pick-slot {
+  flex: 0 0 auto;
+  zoom: 0.8;
+}
+
+@media (max-height: 580px) {
+  body.hs-mobile-edition .mulligan-card-slot { zoom: 0.64; }
+  body.hs-mobile-edition .discover-pick-slot { zoom: 0.68; }
+}
+
+@media (max-height: 440px) {
+  body.hs-mobile-edition .mulligan-card-slot { zoom: 0.52; }
+  body.hs-mobile-edition .discover-pick-slot { zoom: 0.56; }
+  body.hs-mobile-edition .mulligan-order-pill,
+  body.hs-mobile-edition .mulligan-opp-pill {
+    font-size: 10px !important;
+    padding: 2px 8px !important;
+  }
+}
+
+/* 2) 底部英雄技能防遮挡机制：英雄凹龛层严格高于静置手牌扇面，且透明空白处穿透点击手牌，满 10 张手牌也绝不挡英雄技能！ */
+body.hs-mobile-edition .hs-board-bottom-rim {
+  z-index: 38 !important;
+  pointer-events: none !important;
+}
+
+body.hs-mobile-edition .hs-board-bottom-rim .hs-hero-bay,
+body.hs-mobile-edition .hs-board-bottom-rim .hero-portrait,
+body.hs-mobile-edition .hs-board-bottom-rim .hero-power-btn,
+body.hs-mobile-edition .hs-board-bottom-rim .weapon-slot,
+body.hs-mobile-edition .hs-board-bottom-rim .hs-player-mana-socket {
+  pointer-events: auto !important;
+}
+
+body.hs-mobile-edition .hs-board-bottom-rim .player-bay {
+  transform: translateY(-34px) !important;
+}
+
+body.hs-mobile-edition .hs-board-bottom-rim .hero-power-btn {
+  position: relative;
+  z-index: 42 !important;
+}
+
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock {
+  z-index: 32 !important;
+  bottom: -6px !important;
+  left: 50% !important;
+  max-width: 78vw;
+}
+
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot > .hs-card {
+  transform: translateY(calc(var(--fan-y, 0px) + 64px)) rotate(var(--fan-rot, 0deg)) scale(0.70) !important;
+}
+
+/* 触屏端禁用黏滞 :hover 弹起，避免轻点后卡牌卡在半空挡住英雄技能；仅选中态与拖拽态抬升 */
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot:hover > .hs-card {
+  transform: translateY(calc(var(--fan-y, 0px) + 64px)) rotate(var(--fan-rot, 0deg)) scale(0.70) !important;
+}
+
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot.slot-selected {
+  z-index: 46 !important;
+}
+
+body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot.slot-selected > .hs-card {
+  transform: translateY(-10px) rotate(0deg) scale(0.84) !important;
+}
+
+/* 手牌 6~10 张时自动收紧水平重叠间距，确保扇面不外溢遮挡左右两侧 */
+body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-child(6)) .hand-slot + .hand-slot {
+  margin-left: -58px !important;
+}
+
+body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-child(8)) .hand-slot + .hand-slot {
+  margin-left: -74px !important;
+}
+
+body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-child(9)) .hand-slot + .hand-slot {
+  margin-left: -86px !important;
+}
+
 .trial-mode-pill {
   display: inline-flex;
   align-items: center;
@@ -16262,7 +16410,7 @@ body.hs-mobile-edition #view-battle.active {
   }
 
   body.hs-mobile-edition .hs-board-bottom-rim .player-bay {
-    transform: translateY(-10px) !important;
+    transform: translateY(-18px) !important;
   }
 
   body.hs-mobile-edition .hs-central-board-box .hs-hero-bay {
@@ -16471,23 +16619,32 @@ body.hs-mobile-edition #view-battle.active {
     display: none;
   }
 
-  /* 底部手牌扇面（手指轻松点选与拖拽，绝不遮挡我方英雄血量） */
+  /* 底部手牌扇面（矮屏手机紧凑收拢，绝不遮挡我方英雄血量与英雄技能） */
   body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock {
-    bottom: -4px !important;
-    left: 49% !important;
-    z-index: 36 !important;
+    bottom: -8px !important;
+    left: 50% !important;
+    z-index: 32 !important;
   }
 
-  body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot > .hs-card {
-    transform: translateY(calc(var(--fan-y, 0px) + 56px)) rotate(var(--fan-rot, 0deg)) scale(0.56) !important;
-  }
-
+  body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot > .hs-card,
   body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot:hover > .hs-card {
-    transform: translateY(-4px) rotate(0deg) scale(0.74) !important;
+    transform: translateY(calc(var(--fan-y, 0px) + 64px)) rotate(var(--fan-rot, 0deg)) scale(0.52) !important;
   }
 
   body.hs-mobile-edition .hs-centered-match-view > .hs-player-hand-dock .hand-slot.slot-selected > .hs-card {
-    transform: translateY(-14px) rotate(0deg) scale(0.78) !important;
+    transform: translateY(-8px) rotate(0deg) scale(0.72) !important;
+  }
+
+  body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-child(6)) .hand-slot + .hand-slot {
+    margin-left: -74px !important;
+  }
+
+  body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-child(8)) .hand-slot + .hand-slot {
+    margin-left: -88px !important;
+  }
+
+  body.hs-mobile-edition .hs-player-hand-dock .player-hand:has(.hand-slot:nth-child(9)) .hand-slot + .hand-slot {
+    margin-left: -98px !important;
   }
 
   body.hs-mobile-edition .drag-card-ghost {
@@ -16528,42 +16685,7 @@ body.hs-mobile-edition #view-battle.active {
     font-size: 10px !important;
   }
 
-  /* 局内弹窗（起手换牌 / 发现三选一 / 墓地 / 胜负结算）手机横屏完整可见 */
-  body.hs-mobile-edition .mulligan-panel {
-    padding: 12px 14px !important;
-    max-height: 92dvh;
-    overflow-y: auto;
-  }
-
-  body.hs-mobile-edition .mulligan-header h2 {
-    font-size: 16px;
-  }
-
-  body.hs-mobile-edition .mulligan-cards-row {
-    gap: 6px !important;
-    margin: 6px 0 !important;
-  }
-
-  body.hs-mobile-edition .mulligan-card-slot {
-    transform: scale(0.72);
-    margin: -22px -18px;
-  }
-
-  body.hs-mobile-edition .discover-panel {
-    padding: 12px 14px !important;
-    max-height: 92dvh;
-    overflow-y: auto;
-  }
-
-  body.hs-mobile-edition .discover-cards-row {
-    gap: 8px !important;
-  }
-
-  body.hs-mobile-edition .discover-choice-btn {
-    transform: scale(0.74);
-    margin: -18px -16px;
-  }
-
+  /* 局内弹窗（墓地 / 古神 / 胜负结算）手机横屏完整可见 */
   body.hs-mobile-edition .gameover-card,
   body.hs-mobile-edition .graveyard-modal-card,
   body.hs-mobile-edition .oldgod-picker-panel {
